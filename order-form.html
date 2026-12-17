@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>부자삼춘네 보물창고 주문서</title>
 <meta name="claude:search" content="부자삼춘네 보물창고의 해외 상품 주문서입니다. 주문자 이름, 상품번호, 입금 정보, 배송 주소, 통관번호를 입력하고 상품 사진과 입금 캡처를 첨부해 주문합니다. 휴대폰에 맞춘 한 페이지 양식입니다.">
-<script src="https://t1.daumcdn.net/mapjsapi/bundle/postcode/prod/postcode.v2.js"></script>
+<script src="https://t1.kakaocdn.net/mapjsapi/bundle/postcode/prod/postcode.v2.js"></script>
 <style>
   :root { --brand:#c2410c; --brand-dark:#9a3412; --bg:#fff7ed; --line:#e7e5e4; --text:#1c1917; --muted:#78716c; --err:#dc2626; --radius:12px; }
   * { box-sizing:border-box; }
@@ -74,6 +74,9 @@
   .previews { display:grid; grid-template-columns:repeat(auto-fill,minmax(96px,1fr)); gap:8px; margin-top:10px; }
   .previews:empty { display:none; }
   .previews img { width:100%; aspect-ratio:1/1; object-fit:cover; border-radius:10px; border:1px solid var(--line); background:#fafaf9; }
+  .thumb { position:relative; }
+  .thumb-del { position:absolute; top:4px; right:4px; width:26px; height:26px; padding:0; border:0; border-radius:50%; background:rgba(0,0,0,.65); color:#fff; font-size:16px; line-height:26px; text-align:center; cursor:pointer; }
+  .file-count { margin:8px 0 0; font-size:13px; color:var(--muted); }
   .table { width:100%; border-collapse:collapse; font-size:13px; margin:8px 0 0; }
   .table th, .table td { border:1px solid var(--line); padding:8px; text-align:left; vertical-align:top; }
   .table th { background:#fafaf9; width:36%; }
@@ -227,10 +230,11 @@
       <div id="items"></div>
     </div>
 
-    <div class="field" data-err="상품 사진, 상품 번호 캡처를 첨부해 주세요.">
+    <div class="field" data-group="product" data-err="상품 사진, 상품 번호 캡처를 첨부해 주세요.">
       <span class="field-title">상품 사진, 상품 번호 캡처 <span class="req">*</span></span>
-      <p class="help">구매한 상품 사진과 상품번호가 보이는 캡처 사진을 첨부해 주세요. 캡처 사진이 없을 경우 주문이 불가합니다. 2개 이상 구매하신 경우 함께 첨부해 주세요.</p>
-      <input type="file" id="product_capture" name="product_capture" accept="image/*" multiple required>
+      <p class="help">구매한 상품 사진과 상품번호가 보이는 캡처 사진을 첨부해 주세요. 캡처 사진이 없을 경우 주문이 불가합니다. 2개 이상 구매하신 경우 함께 첨부해 주세요. 최대 10장까지 첨부할 수 있으며, 한 번에 여러 장을 고르거나 여러 번 나눠서 추가할 수 있습니다.</p>
+      <input type="file" id="product_capture" name="product_capture" accept="image/*" multiple>
+      <p class="file-count" id="product_count"></p>
       <div class="previews" id="product_preview"></div>
     </div>
 
@@ -490,11 +494,66 @@
       });
     });
   }
-  bindPreview("product_capture", "product_preview");
   bindPreview("deposit_capture", "deposit_preview");
+
+  // 상품 사진: 여러 번 나눠서 골라도 목록에 쌓이고(최대 10장), 사진별로 삭제할 수 있음
+  const PRODUCT_MAX = 10;
+  const productInput = document.getElementById("product_capture");
+  const productBox = document.getElementById("product_preview");
+  const productCount = document.getElementById("product_count");
+  let productFiles = [];
+  let productUrls = [];
+
+  function renderProductFiles() {
+    productBox.innerHTML = "";
+    productFiles.forEach((file, i) => {
+      const wrap = document.createElement("div");
+      wrap.className = "thumb";
+      const img = document.createElement("img");
+      img.alt = file.name;
+      img.src = productUrls[i];
+      const del = document.createElement("button");
+      del.type = "button";
+      del.className = "thumb-del";
+      del.setAttribute("aria-label", "이 사진 삭제");
+      del.textContent = "×";
+      del.addEventListener("click", () => removeProductFile(i));
+      wrap.append(img, del);
+      productBox.appendChild(wrap);
+    });
+    productCount.textContent = `${productFiles.length} / ${PRODUCT_MAX}장 첨부됨`;
+    productInput.disabled = productFiles.length >= PRODUCT_MAX;
+    if (productFiles.length) productInput.closest(".field").classList.remove("error");
+  }
+
+  function removeProductFile(i) {
+    URL.revokeObjectURL(productUrls[i]);
+    productFiles.splice(i, 1);
+    productUrls.splice(i, 1);
+    renderProductFiles();
+  }
+
+  function addProductFiles(list) {
+    const images = list.filter(f => f.type.startsWith("image/"));
+    const room = PRODUCT_MAX - productFiles.length;
+    images.slice(0, room).forEach(f => {
+      productFiles.push(f);
+      productUrls.push(URL.createObjectURL(f));
+    });
+    // 입력칸을 비워야 다음에 골라도 앞의 선택이 사라지지 않고, 같은 사진도 다시 고를 수 있음
+    productInput.value = "";
+    if (images.length > room) {
+      alert(`상품 사진은 최대 ${PRODUCT_MAX}장까지 첨부할 수 있습니다. ${images.length - Math.max(room, 0)}장은 추가되지 않았습니다.`);
+    }
+    renderProductFiles();
+  }
+
+  productInput.addEventListener("change", () => addProductFiles([...productInput.files]));
+  renderProductFiles();
 
   // 검증
   function fieldValid(field) {
+    if (field.dataset.group === "product") return productFiles.length > 0;
     const inputs = [...field.querySelectorAll("input")];
     const ok = inputs.every(el =>
       el.readOnly ? (!el.required || el.value.trim() !== "") : el.checkValidity());
@@ -577,6 +636,9 @@
   async function submitOrder() {
     const btn = document.getElementById("submit-btn");
     const data = new FormData(form);
+    // 상품 사진은 누적된 목록(productFiles)을 기준으로 다시 담음
+    data.delete("product_capture");
+    productFiles.forEach(f => data.append("product_capture", f));
     btn.disabled = true;
     btn.textContent = "주문 중...";
     try {
