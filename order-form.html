@@ -627,7 +627,8 @@
       if (value instanceof File) continue;
       payload[key] = key in payload ? [].concat(payload[key], value) : value;
     }
-    const photos = files => Promise.all(files.filter(f => f && f.size > 0).map(shrinkImage));
+    // map(shrinkImage)로 쓰면 두 번째 인자로 순번(0,1,2…)이 넘어가 최대 크기가 0~3px이 되므로 반드시 f만 넘김
+    const photos = files => Promise.all(files.filter(f => f && f.size > 0).map(f => shrinkImage(f)));
     payload.product_capture = await photos(data.getAll("product_capture"));
     payload.deposit_capture = await photos(data.getAll("deposit_capture"));
     return payload;
